@@ -628,9 +628,10 @@ kill(int pid)
     if(p->pid == pid){
       p->killed = 1;
       // Wake process from sleep if necessary.
-      if(p->state == SLEEPING)
+      if(p->state == SLEEPING){
         p->state = RUNNABLE;
         ready_enqueue(p);
+      }
       release(&ptable.lock);
       return 0;
     }
