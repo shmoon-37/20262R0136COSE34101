@@ -216,6 +216,13 @@ fork(void)
 
   acquire(&ptable.lock);
 
+  if(myproc()->priority >= 15){
+    np->priority = myproc()->priority / 2;
+  }
+  else{
+    np->priority = myproc()->priority + 1;
+  }
+
   np->state = RUNNABLE;
 
   release(&ptable.lock);
