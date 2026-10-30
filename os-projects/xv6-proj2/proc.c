@@ -100,6 +100,46 @@ void ready_remove(struct proc *p){
   ptable.ready_queue[ptable.ready_count] = 0;
 }
 
+int
+ready_should_preempt(struct proc *running)
+{
+  struct proc *next;
+
+  if(!holding(&ptable.lock))
+    panic("preempt check lock");
+
+  if(running == 0)
+    return 0;
+
+  if(running->state != RUNNING || ptable.ready_count == 0)
+    return 0;
+
+  next = ptable.ready_queue[0];
+
+  if(next->priority < running->priority)
+    return 1;
+
+  if(next->priority == running->priority &&
+     next->pid > running->pid)
+    return 1;
+
+  return 0;
+}
+
+void priority_reschedule(void){
+  struct proc *curproc = myproc();
+
+  acquire(&ptable.lock);
+
+  if(ready_should_preempt(curproc)){
+    curproc->state = RUNNABLE;
+    ready_enqueue(curproc);
+    sched();
+  }
+
+  release(&ptable.lock);
+}
+
 void
 pinit(void)
 {
@@ -308,6 +348,12 @@ fork(void)
   np->state = RUNNABLE;
 
   ready_enqueue(np);
+
+  if(ready_should_preempt(curproc)){
+    curproc->state = RUNNABLE;
+    ready_enqueue(curproc);
+    sched();
+  }
 
   release(&ptable.lock);
 
@@ -637,6 +683,8 @@ setnice(int pid, int nice)
     return -1;
 
   struct proc *p;
+  struct proc *curproc = myproc();
+
   acquire(&ptable.lock);
   for( p = ptable.proc; p < &ptable.proc[NPROC]; p++){
     if(p->pid==pid){
@@ -647,6 +695,12 @@ setnice(int pid, int nice)
       }
       else{
         p->priority = nice;
+      }
+
+      if(ready_should_preempt(curproc)){
+        curproc->state = RUNNABLE;
+        ready_enqueue(curproc);
+        sched();
       }
 
       release(&ptable.lock);
