@@ -121,6 +121,7 @@ int             wait(void);
 void            wakeup(void*);
 void            yield(void);
 int             setnice(int,int);
+void            priority_reschedule(void);
 
 // swtch.S
 void            swtch(struct context**, struct context*);
