@@ -46,7 +46,6 @@ kinit2(void *vstart, void *vend)
 {
   freerange(vstart, vend);
   kmem.use_lock = 1;
-  memset(&pmem.refcount, 0, sizeof(uint) * (PHYSTOP >> PGSHIFT));
   pmem.num_free_pages = 0;
 }
 
@@ -71,11 +70,22 @@ kfree(char *v)
   if((uint)v % PGSIZE || v < end || V2P(v) >= PHYSTOP)
     panic("kfree");
 
+  if(kmem.use_lock){
+    acquire(&kmem.lock);
+  }
+
+  if(get_refcount(V2P(v))>0){
+    dec_refcount(V2P(v));
+    if(get_refcount(V2P(v))>0){
+      if(kmem.use_lock)
+        release(&kmem.lock);
+      return;
+    }
+  }
+
   // Fill with junk to catch dangling refs.
   memset(v, 1, PGSIZE);
 
-  if(kmem.use_lock)
-    acquire(&kmem.lock);
   r = (struct run*)v;
   r->next = kmem.freelist;
   kmem.freelist = r;
@@ -97,8 +107,10 @@ kalloc(void)
   if(kmem.use_lock)
     acquire(&kmem.lock);
   r = kmem.freelist;
-  if(r)
+  if(r){
     kmem.freelist = r->next;
+    inc_refcount(V2P(r));
+  }
 
   pmem.num_free_pages--;
 
