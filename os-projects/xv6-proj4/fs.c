@@ -400,24 +400,27 @@ bmap(struct inode *ip, uint bn)
   if(bn < NDOUBLEINDIRECT){
     uint outer = bn / NINDIRECT;
     uint inner = bn % NINDIRECT;
+    
+    if((addr = ip->addrs[NDIRECT + 1]) == 0)
+      ip->addrs[NDIRECT + 1] = addr = balloc(ip->dev);
 
-    addr = ip->addrs[NDIRECT + 1];
-    if(addr != 0){
-      bp = bread(ip->dev, addr);
-      a = (uint*)bp->data;
-      addr = a[outer];
-      brelse(bp);
-
-      if(addr != 0){
-        bp = bread(ip->dev, addr);
-        a = (uint*)bp->data;
-        addr = a[inner];
-        brelse(bp);
-
-        if(addr != 0)
-          return addr;
-      }
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data;
+    if((addr = a[outer]) == 0){
+      a[outer] = addr = balloc(ip->dev);
+      log_write(bp);
     }
+    brelse(bp);
+
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data;
+    if((addr = a[inner]) == 0){
+      a[inner] = addr = balloc(ip->dev);
+      log_write(bp);
+    }
+    brelse(bp);
+
+    return addr;
   }
 
   panic("bmap: out of range");
